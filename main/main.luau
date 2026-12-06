@@ -1,8 +1,8 @@
 --!strict
 
--- 
+--
 -- SORRY FOR THESE COMMENTS IM KINDA A FORGETFUL PERSON HAHA
--- 
+--
 
 export type CameraState = "THIRD_PERSON" | "ENTERING_FIRST_PERSON" | "FIRST_PERSON_ACTIVE" | "LEAVING_FIRST_PERSON"
 
@@ -171,9 +171,9 @@ type ScopeBucket = {
 
 type ModuleLoader = (req: (name: string) -> any) -> any
 
--- 
+--
 -- INTERNAL MODULE SHIT AND STUFF
--- 
+--
 
 local MODULE_LOADERS: { [string]: ModuleLoader } = {}
 local MODULE_CACHE: { [string]: any } = {}
@@ -206,9 +206,9 @@ local function requireModule(name: string): any
 	return result
 end
 
--- 
+--
 -- SHARED MODULES
--- 
+--
 
 MODULE_LOADERS["VisorConfig"] = function(_req: (name: string) -> any): any
 	local VisorConfig: VisorConfigTable = {
@@ -261,7 +261,8 @@ MODULE_LOADERS["VisorConfig"] = function(_req: (name: string) -> any): any
 			return tbl
 		end
 
-		for _, value in pairs(tbl :: { [any]: any }) do
+		local anyTbl: { [any]: any } = tbl
+		for _, value in pairs(anyTbl) do
 			if type(value) == "table" and not table.isfrozen(value) then
 				deepFreeze(value)
 			end
@@ -379,7 +380,7 @@ MODULE_LOADERS["ScanIdentity"] = function(req: (name: string) -> any): any
 				}
 			end
 		elseif type(candidate) == "table" then
-			local tbl = candidate :: { [unknown]: unknown }
+			local tbl: { [unknown]: unknown } = candidate
 			for _, keyName in ipairs(idCfg.ExplicitIdAttributes) do
 				local explicitId = normalizeNonEmptyString(readRawField(tbl, keyName))
 				if explicitId then
@@ -453,7 +454,7 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 			return value, true
 		end
 
-		local tbl = value :: { [any]: any }
+		local tbl: { [any]: any } = value
 		if seenFrozen[tbl] then
 			return value, table.isfrozen(tbl)
 		end
@@ -473,7 +474,8 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 			currentKey = k
 
 			if type(v) == "table" then
-				local _, childFrozen = deepFreezeValue(v :: SnapshotValue, seenFrozen)
+				local childVal: SnapshotValue = v
+				local _, childFrozen = deepFreezeValue(childVal, seenFrozen)
 				if not childFrozen then
 					allFrozen = false
 				end
@@ -542,20 +544,22 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 		end
 
 		if valType == "string" or valType == "boolean" then
+			local primVal: SnapshotValue = value
 			return {
 				kind = "VALUE",
-				value = value :: SnapshotValue,
+				value = primVal,
 			}
 		end
 
 		if valType == "number" then
-			local num = value :: number
+			local num: number = value
 			if num ~= num or math.abs(num) == math.huge then
 				return omittedResult(flags)
 			end
+			local numVal: SnapshotValue = num
 			return {
 				kind = "VALUE",
-				value = num,
+				value = numVal,
 			}
 		end
 
@@ -568,14 +572,15 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 					value = nil,
 				}
 			end
+			local instObj: Instance = value
 			return {
 				kind = "VALUE",
-				value = buildInstanceDescriptor(value :: Instance),
+				value = buildInstanceDescriptor(instObj),
 			}
 		end
 
 		if valType == "table" then
-			local tbl = value :: { [any]: any }
+			local tbl: { [any]: any } = value
 			if activeAncestors[tbl] then
 				flags.hadSpecial = true
 				return {
@@ -608,7 +613,7 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 				if type(k) == "string" then
 					hasStringKey = true
 				elseif type(k) == "number" then
-					local numKey = k :: number
+					local numKey: number = k
 					if numKey >= 1 and math.floor(numKey) == numKey and math.abs(numKey) ~= math.huge then
 						positiveIntCount += 1
 						table.insert(existingPositiveIntKeys, numKey)
@@ -682,17 +687,18 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 					iterKey = k
 
 					if type(k) == "string" then
-						local okRaw, rawVal = safeRawGet(tbl, k)
+						local strKey: string = k
+						local okRaw, rawVal = safeRawGet(tbl, strKey)
 						if okRaw then
 							local valOutcome = serializeNode(rawVal, activeAncestors, flags)
 							if valOutcome.kind == "VALUE" and valOutcome.value ~= nil then
-								dict[k] = valOutcome.value
+								dict[strKey] = valOutcome.value
 							end
 						else
 							flags.hadSpecial = true
 						end
 					elseif type(k) == "number" then
-						local numKey = k :: number
+						local numKey: number = k
 						if numKey >= 1 and math.floor(numKey) == numKey and math.abs(numKey) ~= math.huge then
 							table.insert(numericKeysToProcess, numKey)
 						else
@@ -780,9 +786,9 @@ MODULE_LOADERS["SnapshotSerializer"] = function(req: (name: string) -> any): any
 	return SnapshotSerializer
 end
 
--- 
+--
 -- CORE MODULES
--- 
+--
 
 MODULE_LOADERS["SessionRunCounter"] = function(req: (name: string) -> any): any
 	local VisorConfig = req("VisorConfig")
@@ -870,13 +876,17 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 	local function removeFromAllBuckets(kind: "connection" | "thread" | "tween" | "instance", item: any): ()
 		for _, bucket in pairs(scopeBuckets) do
 			if kind == "connection" then
-				bucket.connections[item :: RBXScriptConnection] = nil
+				local connKey: RBXScriptConnection = item
+				bucket.connections[connKey] = nil
 			elseif kind == "thread" then
-				bucket.threads[item :: thread] = nil
+				local threadKey: thread = item
+				bucket.threads[threadKey] = nil
 			elseif kind == "tween" then
-				bucket.tweens[item :: Tween] = nil
+				local tweenKey: Tween = item
+				bucket.tweens[tweenKey] = nil
 			elseif kind == "instance" then
-				bucket.instances[item :: Instance] = nil
+				local instKey: Instance = item
+				bucket.instances[instKey] = nil
 			end
 		end
 	end
@@ -953,9 +963,9 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 
 		if typeof(_selfOrConn) == "RBXScriptConnection" then
 			conn = _selfOrConn
-			scopeArg = connOrScope :: LifecycleScope?
+			scopeArg = connOrScope
 		else
-			conn = connOrScope :: RBXScriptConnection
+			conn = connOrScope
 			scopeArg = maybeScope
 		end
 
@@ -979,9 +989,9 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 
 		if type(_selfOrThread) == "thread" then
 			co = _selfOrThread
-			scopeArg = threadOrScope :: LifecycleScope?
+			scopeArg = threadOrScope
 		else
-			co = threadOrScope :: thread
+			co = threadOrScope
 			scopeArg = maybeScope
 		end
 
@@ -1003,11 +1013,11 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 		local tween: Tween
 		local scopeArg: LifecycleScope?
 
-		if typeof(_selfOrTween) == "Instance" and (_selfOrTween :: Instance):IsA("Tween") then
-			tween = _selfOrTween :: Tween
-			scopeArg = tweenOrScope :: LifecycleScope?
+		if typeof(_selfOrTween) == "Instance" and _selfOrTween:IsA("Tween") then
+			tween = _selfOrTween
+			scopeArg = tweenOrScope
 		else
-			tween = tweenOrScope :: Tween
+			tween = tweenOrScope
 			scopeArg = maybeScope
 		end
 
@@ -1031,9 +1041,9 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 
 		if typeof(_selfOrInst) == "Instance" then
 			inst = _selfOrInst
-			scopeArg = instOrScope :: LifecycleScope?
+			scopeArg = instOrScope
 		else
-			inst = instOrScope :: Instance
+			inst = instOrScope
 			scopeArg = maybeScope
 		end
 
@@ -1055,7 +1065,7 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 			name = _selfOrName
 			moduleRef = nameOrRef
 		else
-			name = nameOrRef :: string
+			name = nameOrRef
 			moduleRef = maybeRef
 		end
 
@@ -1076,7 +1086,7 @@ MODULE_LOADERS["LifecycleManager"] = function(req: (name: string) -> any): any
 
 	function LifecycleManager.CleanupScope(_selfOrScope: any, maybeScope: any): ()
 		local rawScope = if type(_selfOrScope) == "string" then _selfOrScope else maybeScope
-		local scopeName = normalizeScope(rawScope :: LifecycleScope?)
+		local scopeName = normalizeScope(rawScope)
 		local bucket = scopeBuckets[scopeName]
 		if not bucket then
 			return
@@ -1710,7 +1720,7 @@ MODULE_LOADERS["VisorShell"] = function(req: (name: string) -> any): any
 	}
 
 	local function resolveDefaultMode(): ScanModeName
-		local shellCfg = (VisorConfig :: any).Shell
+		local shellCfg = VisorConfig.Shell
 		if type(shellCfg) == "table" then
 			local configured = VALID_MODES[shellCfg.DefaultModeName]
 			if configured then
@@ -1754,7 +1764,7 @@ MODULE_LOADERS["VisorShell"] = function(req: (name: string) -> any): any
 	end
 
 	local function resolveStartVisible(): boolean
-		local shellCfg = (VisorConfig :: any).Shell
+		local shellCfg = VisorConfig.Shell
 		if type(shellCfg) == "table" and type(shellCfg.StartVisible) == "boolean" then
 			return shellCfg.StartVisible
 		end
@@ -1776,7 +1786,7 @@ MODULE_LOADERS["VisorShell"] = function(req: (name: string) -> any): any
 		frame.BackgroundTransparency = 1
 		frame.BorderSizePixel = 0
 		frame.Visible = startVisible
-		frame.SetAttribute(frame, "ActiveScanMode", currentMode)
+		frame:SetAttribute("ActiveScanMode", currentMode)
 		frame.Parent = gui
 
 		return gui, frame
@@ -1826,9 +1836,10 @@ MODULE_LOADERS["VisorShell"] = function(req: (name: string) -> any): any
 		end
 
 		currentMode = resolvedMode
-		if mainFrame ~= nil then
+		local targetFrame = mainFrame
+		if targetFrame ~= nil then
 			pcall(function()
-				(mainFrame :: Frame):SetAttribute("ActiveScanMode", currentMode)
+				targetFrame:SetAttribute("ActiveScanMode", currentMode)
 			end)
 		end
 
@@ -2015,15 +2026,18 @@ MODULE_LOADERS["VisorActivation"] = function(req: (name: string) -> any): any
 			LifecycleManager.TrackInstance(newGui, VISOR_SCOPE)
 			gui = newGui
 		else
+			local existingGui = gui
 			pcall(function()
-				(gui :: ScreenGui).DisplayOrder = ACTIVATION_DISPLAY_ORDER
-				(gui :: ScreenGui).Enabled = true
+				if existingGui then
+					existingGui.DisplayOrder = ACTIVATION_DISPLAY_ORDER
+					existingGui.Enabled = true
+				end
 			end)
 		end
 
-		local activeGui = activationGui :: ScreenGui
+		local activeGui = activationGui
 		local frame = overlayFrame
-		if not isFrameUsableInGui(frame, activeGui) then
+		if activeGui and not isFrameUsableInGui(frame, activeGui) then
 			local staleFrame = overlayFrame
 			overlayFrame = nil
 			discardStaleInstance(staleFrame)
@@ -2050,11 +2064,11 @@ MODULE_LOADERS["VisorActivation"] = function(req: (name: string) -> any): any
 		cancelActiveTween()
 		cancelSequenceThread()
 
-		if overlayFrame ~= nil then
+		local currentFrame = overlayFrame
+		if currentFrame ~= nil then
 			pcall(function()
-				local frame = overlayFrame :: Frame
-				frame.BackgroundTransparency = 1
-				frame.Visible = false
+				currentFrame.BackgroundTransparency = 1
+				currentFrame.Visible = false
 			end)
 		end
 	end
@@ -2709,8 +2723,9 @@ MODULE_LOADERS["SystemBootstrap"] = function(req: (name: string) -> any): any
 	return SystemBootstrap
 end
 
--- 
+--
 -- LOCAL ENTRY EXECUTION
+--
 
 local bootstrap = requireModule("SystemBootstrap")
 local started = bootstrap.Initialize()
